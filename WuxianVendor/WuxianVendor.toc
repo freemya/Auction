@@ -1,0 +1,16 @@
+﻿## Interface: 16001
+## Title: |cfff7b90a捡漏卖店|r
+## Title-zhCN: |cfff7b90a捡漏卖店|r
+## Notes: List auctions priced under vendor sell value; click a row to buy.
+## Notes-zhCN: 扫描拍卖并显示物品ID；左键保留原购买流程；右键快速一口价，单件价格至少低于卖店价1铜
+## Author: TYLER
+## Version: 1.3.6
+## SavedVariables: WuxianVendorDB
+## IconTexture: Interface\AddOns\WuxianVendor\Media\logo.png
+
+VendorCore.lua
+VendorBoard.lua
+VendorScan.lua
+VendorBuy.lua
+VendorUI.lua
+WuxianVendor.lua
