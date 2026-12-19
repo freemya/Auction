@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: FastRightBuy
+## Notes: 拍卖行右键一键购买
+## SavedVariables: FastRightBuyDB
+
+FastRightBuy.lua
