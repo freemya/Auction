@@ -1,0 +1,93 @@
+## Interface: 120107,16001
+## Title: EasyAuction
+## Title-zhCN: EasyAuction - |cff99ddff拍|r|cff88ccee卖|r|cff77bbdd助|r|cff77aaaa手|r
+## Title-zhTW: EasyAuction - |cff99ddff拍|r|cff88ccee賣|r|cff77bbdd助|r|cff77aaaa手|r
+## Notes: Shopping lists, quick selling, profession planning and auction analytics.
+## Notes-zhCN: 购物清单、闪卖、专业规划与拍卖行情分析。
+## Notes-zhTW: 購物清單、快速出售、專業規劃與拍賣行情分析。
+## Author: 黑科研[童]
+## Version: 20261208.2
+## IconTexture: Interface\AddOns\EasyAuction\media\EasyAuctionIcon
+## SavedVariables: EasyAuctionDB12, EasyAuctionGearDB
+## OptionalDeps: Pawn
+Locales/Locale.lua
+Locales/zhCN.lua
+Locales/zhTW.lua
+Locales/enUS.lua
+Core/EasyAuctionStyle.lua
+Core/SavedMarkets.lua
+Core/Bootstrap.lua
+Core/Prices.lua
+Core/Store.lua
+Core/API.lua
+Core/AuctionatorCompat.lua
+Data/DefaultLists.lua
+Data/LevelingGuides.lua
+Data/ForeverLevelingGuides.lua
+Data/ForeverRecipeItems.lua
+Data/WuxianLevelingGuides.lua
+Core/Presets.lua
+Core/RecipeTracker.lua
+Core/RecipeShopping.lua
+Core/AuctionDealsAnalysis.lua
+Core/AuctionDealsTrends.lua
+Core/AuctionDeals.lua
+Core/Market.lua
+Core/AuctionCancel.lua
+Core/AuctionDealsPurchase.lua
+Core/ProfessionSettings.lua
+Core/ProfessionBootstrap.lua
+Core/Professions/Identity.lua
+Core/Professions/Sales.lua
+Core/Professions/Inventory.lua
+Core/Professions/Recipes.lua
+Core/Professions/Economics.lua
+Core/NativeRecipeCosts.lua
+Core/Professions/Guides.lua
+Core/Professions/AutoLeveling.lua
+Core/Professions/Queue.lua
+Core/ProfessionAssistant.lua
+Core/AuctionDealsRecipes.lua
+Core/AuctionDealsProfessionCosts.lua
+Core/ProfessionPosting.lua
+Core/ProfessionEnhancements.lua
+Core/Reset.lua
+Data/MerchantFavorCatalog.lua
+Core/MerchantFavorPlanner.lua
+Core/MerchantFavor.lua
+Data/DarkmoonCatalog.lua
+Core/Darkmoon.lua
+UI/Models.lua
+UI/Widgets.lua
+UI/NativeRecipeCosts.lua
+UI/RecipeShopping.lua
+UI/MerchantFavorPurchase.lua
+UI/Darkmoon.lua
+UI/MerchantFavor.lua
+UI/AuctionDealsInsights.lua
+UI/AuctionDeals.lua
+UI/ItemTooltip.lua
+UI/PresetCatalog.lua
+UI/Trend.lua
+UI/ItemMarketDetail.lua
+UI/TabSkins.lua
+UI/ProfessionAssistant.lua
+UI/ProfessionProfit.lua
+UI/ProfessionQueue.lua
+UI/ProfessionGather.lua
+UI/ProfessionPost.lua
+UI/ProfessionPrices.lua
+UI/ProfessionOverview.lua
+UI/AuctionSalesHistory.lua
+UI/ProfessionSettings.lua
+GearAssistant/Locale.lua
+GearAssistant/Core.lua
+GearAssistant/Prices.lua
+GearAssistant/Score.lua
+UI/GearAssistantPurchase.lua
+GearAssistant/UI.lua
+UI/NativeTabs.lua
+UI/InfoPages.lua
+UI/AuctionCancel.lua
+UI/Workbench.lua
+UI/Minimap.lua
