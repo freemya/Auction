@@ -33,41 +33,45 @@ local function Edit(parent, label, x, width)
   return e
 end
 
--- 判断当前物品提示框是否来自拍卖行界面。
-local function IsAuctionHouseTooltip(tooltip)
-  if not AuctionHouseFrame or not tooltip or not tooltip.GetOwner then return false end
-  local owner = tooltip:GetOwner()
-  while owner do
-    if owner == AuctionHouseFrame then return true end
-    if not owner.GetParent then break end
-    owner = owner:GetParent()
+-- 拍卖行打开期间，为物品提示框追加 ID 和商店售价。
+-- 不依赖 tooltip owner 的父级关系：不同拍卖行列表（搜索结果、我的拍卖等）
+-- 使用的物品按钮层级可能不同，严格检查 owner 会漏掉搜索结果。
+local function AddAuctionItemTooltipInfo(tooltip, data)
+  if not DB or DB.showAuctionItemInfo ~= true then return end
+  if not AuctionHouseFrame or not AuctionHouseFrame:IsShown() then return end
+  if tooltip ~= GameTooltip then return end
+
+  local itemID = tonumber(data and data.id)
+  if not itemID and tooltip.GetItem then
+    local _, link = tooltip:GetItem()
+    itemID = tonumber(link and link:match("item:(%d+)"))
   end
-  return false
+  if not itemID then return end
+
+  -- 防止同一提示框在一次显示过程中重复追加。
+  if tooltip.AABItemInfoID == itemID then return end
+  tooltip.AABItemInfoID = itemID
+
+  local itemName, _, _, _, _, _, _, _, _, _, sellPrice = GetItemInfo(itemID)
+  tooltip:AddLine("物品 ID：" .. tostring(itemID), 1, 0.82, 0)
+  if sellPrice and sellPrice > 0 then
+    tooltip:AddLine("商店售价：" .. Money(sellPrice), 0.2, 1, 0.2)
+  else
+    tooltip:AddLine("商店售价：不可出售 / 暂无数据", 0.7, 0.7, 0.7)
+  end
+  tooltip:Show()
 end
 
--- 仅在用户启用选项时，为拍卖行物品提示框追加 ID 和商店售价。
 if TooltipDataProcessor and Enum and Enum.TooltipDataType
   and Enum.TooltipDataType.Item
   and TooltipDataProcessor.AddTooltipPostCall then
-  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
-    if not DB or DB.showAuctionItemInfo ~= true then return end
-    if tooltip ~= GameTooltip or not IsAuctionHouseTooltip(tooltip) then return end
+  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, AddAuctionItemTooltipInfo)
+end
 
-    local itemID = tonumber(data and data.id)
-    if not itemID and tooltip.GetItem then
-      local _, link = tooltip:GetItem()
-      itemID = tonumber(link and link:match("item:(%d+)"))
-    end
-    if not itemID then return end
-
-    local _, _, _, _, _, _, _, _, _, _, sellPrice = GetItemInfo(itemID)
-    tooltip:AddLine("物品 ID：" .. tostring(itemID), 1, 0.82, 0)
-    if sellPrice and sellPrice > 0 then
-      tooltip:AddLine("商店售价：" .. Money(sellPrice), 0.2, 1, 0.2)
-    else
-      tooltip:AddLine("商店售价：不可出售 / 暂无数据", 0.7, 0.7, 0.7)
-    end
-    tooltip:Show()
+-- 清除去重标记，确保鼠标移到下一个物品时会重新显示信息。
+if GameTooltip and GameTooltip.HookScript then
+  GameTooltip:HookScript("OnTooltipCleared", function(self)
+    self.AABItemInfoID = nil
   end)
 end
 
