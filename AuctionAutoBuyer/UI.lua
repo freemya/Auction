@@ -95,7 +95,7 @@ if TooltipDataProcessor and Enum and Enum.TooltipDataType
   TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, AddAuctionItemTooltipInfo)
 end
 
-local function Refresh()
+local function Refresh(resetScroll)
   if not UI or not UI:IsShown() then return end
 
   local lines = {}
@@ -114,11 +114,21 @@ local function Refresh()
     lines[1] = "尚未添加规则。请在上方输入物品ID和最高单价。"
   end
 
-  local contentHeight = math.max(24, #lines * 20)
   UI.rules:SetText(table.concat(lines, "\n"))
+  -- 按实际文字高度计算滚动内容高度，避免长物品名称换行后把后续规则裁掉。
+  local textHeight = UI.rules:GetStringHeight()
+  if not textHeight or textHeight < 1 then
+    textHeight = #lines * 20
+  end
+  local contentHeight = math.max(24, math.ceil(textHeight) + 8)
   UI.rules:SetHeight(contentHeight)
-  -- ScrollFrame 的滚动子框必须同步增加高度，否则规则多时会被裁切/看不到。
   UI.ruleContent:SetHeight(contentHeight)
+  if UI.scroll then
+    UI.scroll:UpdateScrollChildRect()
+    if resetScroll then
+      UI.scroll:SetVerticalScroll(0)
+    end
+  end
   UI.status:SetText(
     "规则数量：" .. tostring((function()
       local count = 0
@@ -177,7 +187,7 @@ local function Toggle()
       UI.priceGold:SetText("")
       UI.priceSilver:SetText("")
       UI.priceCopper:SetText("")
-      Refresh()
+      Refresh(true)
       UI.status:SetText("已保存：" .. ItemName(id) .. "（ID " .. id .. "），最高单价 " .. Money(maxCopper))
     end)
     add:SetPoint("TOPLEFT", 390, -65)
@@ -188,7 +198,7 @@ local function Toggle()
         DB.items[id] = nil
         DB.items[tostring(id)] = nil
       end
-      Refresh()
+      Refresh(true)
     end)
     del:SetPoint("TOPLEFT", 18, -112)
 
@@ -215,11 +225,12 @@ local function Toggle()
 
     local itemInfoToggle = CreateFrame("CheckButton", nil, UI, "UICheckButtonTemplate")
     itemInfoToggle:SetSize(24, 24)
-    itemInfoToggle:SetPoint("TOPLEFT", 205, -140)
+    -- 独立放到标题下一行，避免与“已保存的价格规则”标题挤在一起。
+    itemInfoToggle:SetPoint("TOPLEFT", 18, -169)
     itemInfoToggle:SetChecked(DB.showAuctionItemInfo == true)
 
     local itemInfoText = UI:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    itemInfoText:SetPoint("LEFT", itemInfoToggle, "RIGHT", 0, 0)
+    itemInfoText:SetPoint("LEFT", itemInfoToggle, "RIGHT", 2, 0)
     itemInfoText:SetText("拍卖行悬停显示 ID / 商店售价")
 
     itemInfoToggle:SetScript("OnClick", function(self)
@@ -232,8 +243,9 @@ local function Toggle()
     end)
 
     local scroll = CreateFrame("ScrollFrame", nil, UI, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 18, -173)
+    scroll:SetPoint("TOPLEFT", 18, -198)
     scroll:SetPoint("BOTTOMRIGHT", -36, -65)
+    UI.scroll = scroll
 
     local child = CreateFrame("Frame", nil, scroll)
     child:SetSize(490, 24)
@@ -252,7 +264,7 @@ local function Toggle()
     UI.status:SetWidth(520)
     UI.status:SetJustifyH("LEFT")
 
-    UI:SetScript("OnShow", Refresh)
+    UI:SetScript("OnShow", function() Refresh(true) end)
     UI:SetScript("OnUpdate", function(self, elapsed)
       self.refreshElapsed = (self.refreshElapsed or 0) + elapsed
       if self.refreshElapsed >= 1 then
