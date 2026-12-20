@@ -131,6 +131,8 @@ end
 local function Toggle()
   if not UI then
     UI = CreateFrame("Frame", "AuctionAutoBuyerWindow", UIParent, "BasicFrameTemplateWithInset")
+    -- 新建 Frame 默认可能处于显示状态；先隐藏，保证首次点击执行 Toggle 时会打开。
+    UI:Hide()
     UI:SetSize(570, 470)
     UI:SetPoint("CENTER")
     UI:SetMovable(true)
@@ -291,7 +293,16 @@ end
 
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
-eventFrame:SetScript("OnEvent", function()
+eventFrame:RegisterEvent("AUCTION_HOUSE_CLOSED")
+eventFrame:SetScript("OnEvent", function(_, event)
+  if event == "AUCTION_HOUSE_CLOSED" then
+    -- 拍卖行关闭时同步关闭插件窗口。
+    if UI and UI:IsShown() then
+      UI:Hide()
+    end
+    return
+  end
+
   if C_Timer and C_Timer.After then
     C_Timer.After(0, AddAuctionButton)
   else
