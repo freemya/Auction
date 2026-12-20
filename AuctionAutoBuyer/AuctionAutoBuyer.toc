@@ -1,0 +1,8 @@
+## Interface: 100207
+## Title: Auction Auto Buyer
+## Notes: Price-guarded auction house scanner and manual hotkey buyer for WoW Forever 1.60.1
+## Author: freemya
+## Version: 0.1.0
+## SavedVariables: AuctionAutoBuyerDB
+Bindings.xml
+Core.lua
