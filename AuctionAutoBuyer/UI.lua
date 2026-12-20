@@ -33,17 +33,42 @@ local function Edit(parent, label, x, width)
   return e
 end
 
--- 参考 WoW Forever 版 BetterVendorPrice 的物品提示框接入方式：
--- 使用回调传入的 tooltip，不限制为 GameTooltip，也不检查 owner 的父级层次。
+-- 按 BagSync:GetShortItemID 的解析方式，从物品链接中提取基础物品 ID。
+-- 拍卖行提示框回调的数据不一定带 data.id，因此同时读取 tooltip:GetItem() 的链接。
+local function GetTooltipItemID(tooltip, data)
+  local itemID = tonumber(data and data.id)
+  if itemID then return itemID end
+
+  if tooltip and tooltip.GetItem then
+    local _, itemLink = tooltip:GetItem()
+    if itemLink then
+      local shortID = itemLink:match("item:(%d+):")
+        or itemLink:match("^(%d+):")
+      itemID = tonumber(shortID)
+    end
+  end
+
+  return itemID
+end
+
 local function AddAuctionItemTooltipInfo(tooltip, data)
   if not DB or DB.showAuctionItemInfo ~= true then return end
   if not AuctionHouseFrame or not AuctionHouseFrame:IsShown() then return end
+  if not tooltip or not tooltip.AddLine then return end
 
-  local itemID = tonumber(data and data.id)
-  if not itemID or not tooltip or not tooltip.AddLine then return end
+  local itemID = GetTooltipItemID(tooltip, data)
+  if not itemID then return end
 
-  -- WoW Forever 1.60.1 使用 C_Item.GetItemInfo 读取物品资料及商店售价。
-  local itemName, _, _, _, _, _, _, _, _, _, sellPrice = C_Item.GetItemInfo(itemID)
+  -- 同一提示框内容未清除前不重复追加。
+  if tooltip.AABItemInfoID == itemID then return end
+  tooltip.AABItemInfoID = itemID
+
+  -- 与 BagSync 一样优先使用 C_Item API，并兼容旧式全局 API。
+  local getItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local itemName, _, _, _, _, _, _, _, _, _, sellPrice
+  if getItemInfo then
+    itemName, _, _, _, _, _, _, _, _, _, sellPrice = getItemInfo(itemID)
+  end
 
   tooltip:AddLine("物品 ID：" .. tostring(itemID), 1, 0.82, 0)
   if sellPrice and sellPrice > 0 then
@@ -51,6 +76,13 @@ local function AddAuctionItemTooltipInfo(tooltip, data)
   else
     tooltip:AddLine("商店售价：不可出售 / 暂无数据", 0.7, 0.7, 0.7)
   end
+end
+
+-- 清除去重标记，避免下一件物品沿用上一个提示框的 ID。
+if GameTooltip and GameTooltip.HookScript then
+  GameTooltip:HookScript("OnTooltipCleared", function(self)
+    self.AABItemInfoID = nil
+  end)
 end
 
 if TooltipDataProcessor and Enum and Enum.TooltipDataType
