@@ -106,38 +106,32 @@ local function ReadCurrentSearch()
     end
   end
 
-  if type(AH.GetBrowseResults) == "function" then
-    local ok, rows = pcall(AH.GetBrowseResults)
-    if ok and type(rows) == "table" then
-      for i = 1, #rows do
-        local row = rows[i]
-        local key = row and row.itemKey
-        if key and tonumber(key.itemID) == itemID then
-          local nameInfo
-          if AH.GetItemKeyInfo then
-            local okName, result = pcall(AH.GetItemKeyInfo, key)
-            if okName then nameInfo = result end
-          end
-          local name = type(nameInfo) == "table" and nameInfo.itemName or nil
-          local countAuctions = AH.GetNumItemSearchResults and AH.GetNumItemSearchResults(key) or 0
-          for j = 1, (tonumber(countAuctions) or 0) do
-            local okAuction, info = pcall(AH.GetItemSearchResultInfo, key, j)
-            if okAuction and type(info) == "table" then
-              local buyout = Copper(info.buyoutAmount or info.buyoutPrice)
-              local qty = math.max(1, math.floor(tonumber(info.quantity) or 1))
-              if buyout and buyout > 0 and qty <= DB.maxQuantity then
-                AddCandidate({
-                  kind = "item",
-                  itemID = itemID,
-                  auctionID = tonumber(info.auctionID),
-                  quantity = qty,
-                  total = buyout,
-                  name = name,
-                  itemKey = key,
-                })
-              end
-            end
-          end
+  local itemKey = AH.MakeItemKey(itemID)
+  if itemKey and type(AH.GetNumItemSearchResults) == "function"
+    and type(AH.GetItemSearchResultInfo) == "function" then
+    local okCount, count = pcall(AH.GetNumItemSearchResults, itemKey)
+    count = okCount and tonumber(count) or 0
+    local nameInfo
+    if AH.GetItemKeyInfo then
+      local okName, result = pcall(AH.GetItemKeyInfo, itemKey)
+      if okName then nameInfo = result end
+    end
+    local name = type(nameInfo) == "table" and nameInfo.itemName or nil
+    for i = 1, count do
+      local okInfo, info = pcall(AH.GetItemSearchResultInfo, itemKey, i)
+      if okInfo and type(info) == "table" then
+        local buyout = Copper(info.buyoutAmount or info.buyoutPrice)
+        local qty = math.max(1, math.floor(tonumber(info.quantity) or 1))
+        if buyout and buyout > 0 and qty <= DB.maxQuantity then
+          AddCandidate({
+            kind = "item",
+            itemID = itemID,
+            auctionID = tonumber(info.auctionID),
+            quantity = qty,
+            total = buyout,
+            name = name,
+            itemKey = itemKey,
+          })
         end
       end
     end
