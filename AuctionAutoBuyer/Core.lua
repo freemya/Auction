@@ -189,7 +189,22 @@ local function BuyNext()
   end
   if state.pendingCommodity then
     local p = state.pendingCommodity
-    Notify("材料报价已发起，正在等待服务器报价；请勿重复按键。")
+    if not p.quoted then
+      Notify("材料报价仍在等待服务器返回；请稍候。")
+      return
+    end
+    if not AH.ConfirmCommoditiesPurchase then
+      Notify("当前客户端缺少 ConfirmCommoditiesPurchase 接口；已停止购买。")
+      ClearPending()
+      return
+    end
+    local ok, err = pcall(AH.ConfirmCommoditiesPurchase, p.itemID, p.quantity)
+    ClearPending()
+    if ok then
+      Notify(string.format("材料购买确认已提交：%s ×%d，总价 %s。", p.name, p.quantity, Money(p.totalPrice)))
+    else
+      Notify("材料购买确认失败：" .. tostring(err))
+    end
     return
   end
   local candidate = table.remove(state.candidates, 1)
@@ -268,24 +283,23 @@ local function OnEvent(_, event, ...)
       C_Timer.After(DB.scanDelay, NextScan)
     end
   elseif event == "COMMODITY_PRICE_UPDATED" then
-    local unitPrice, totalPrice = ...
+    local itemID, unitPrice, totalPrice = ...
     local p = state.pendingCommodity
-    if not p then return end
+    if not p or tonumber(itemID) ~= tonumber(p.itemID) then return end
     unitPrice = Copper(unitPrice)
     totalPrice = Copper(totalPrice)
-    if not totalPrice or totalPrice <= 0 or totalPrice > p.maxTotal then
+    if not totalPrice or totalPrice <= 0 or totalPrice > p.maxTotal
+      or not unitPrice or unitPrice <= 0
+      or unitPrice * p.quantity ~= totalPrice then
       if AH.CancelCommoditiesPurchase then pcall(AH.CancelCommoditiesPurchase) end
       ClearPending()
       Notify(string.format("材料报价超出上限或无效，已取消。服务器总价：%s；上限：%s。", Money(totalPrice or 0), Money(p.maxTotal)))
       return
     end
-    local ok, err = pcall(AH.ConfirmCommoditiesPurchase, p.itemID, p.quantity)
-    ClearPending()
-    if ok then
-      Notify(string.format("材料购买确认已提交：%s ×%d，单价 %s，总价 %s。", p.name, p.quantity, Money(unitPrice or 0), Money(totalPrice)))
-    else
-      Notify("材料购买确认失败：" .. tostring(err))
-    end
+    p.quoted = true
+    p.unitPrice = unitPrice
+    p.totalPrice = totalPrice
+    Notify(string.format("材料报价已通过保护：%s ×%d，单价 %s，总价 %s。再次按 N 确认购买。", p.name, p.quantity, Money(unitPrice), Money(totalPrice)))
   elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
     if state.pendingCommodity then
       ClearPending()
