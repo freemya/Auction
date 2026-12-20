@@ -33,6 +33,44 @@ local function Edit(parent, label, x, width)
   return e
 end
 
+-- 判断当前物品提示框是否来自拍卖行界面。
+local function IsAuctionHouseTooltip(tooltip)
+  if not AuctionHouseFrame or not tooltip or not tooltip.GetOwner then return false end
+  local owner = tooltip:GetOwner()
+  while owner do
+    if owner == AuctionHouseFrame then return true end
+    if not owner.GetParent then break end
+    owner = owner:GetParent()
+  end
+  return false
+end
+
+-- 仅在用户启用选项时，为拍卖行物品提示框追加 ID 和商店售价。
+if TooltipDataProcessor and Enum and Enum.TooltipDataType
+  and Enum.TooltipDataType.Item
+  and TooltipDataProcessor.AddTooltipPostCall then
+  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+    if not DB or DB.showAuctionItemInfo ~= true then return end
+    if tooltip ~= GameTooltip or not IsAuctionHouseTooltip(tooltip) then return end
+
+    local itemID = tonumber(data and data.id)
+    if not itemID and tooltip.GetItem then
+      local _, link = tooltip:GetItem()
+      itemID = tonumber(link and link:match("item:(%d+)"))
+    end
+    if not itemID then return end
+
+    local _, _, _, _, _, _, _, _, _, _, sellPrice = GetItemInfo(itemID)
+    tooltip:AddLine("物品 ID：" .. tostring(itemID), 1, 0.82, 0)
+    if sellPrice and sellPrice > 0 then
+      tooltip:AddLine("商店售价：" .. Money(sellPrice), 0.2, 1, 0.2)
+    else
+      tooltip:AddLine("商店售价：不可出售 / 暂无数据", 0.7, 0.7, 0.7)
+    end
+    tooltip:Show()
+  end)
+end
+
 local function Refresh()
   if not UI or not UI:IsShown() then return end
   local lines = {}
@@ -99,6 +137,23 @@ local function Toggle()
     local label = UI:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("TOPLEFT", 18, -151)
     label:SetText("已保存的价格规则")
+
+    local itemInfoToggle = CreateFrame("CheckButton", nil, UI, "UICheckButtonTemplate")
+    itemInfoToggle:SetSize(24, 24)
+    itemInfoToggle:SetPoint("TOPLEFT", 205, -140)
+    itemInfoToggle:SetChecked(DB.showAuctionItemInfo == true)
+    local itemInfoText = UI:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    itemInfoText:SetPoint("LEFT", itemInfoToggle, "RIGHT", 0, 0)
+    itemInfoText:SetText("拍卖行悬停显示 ID / 商店售价")
+    itemInfoToggle:SetScript("OnClick", function(self)
+      DB.showAuctionItemInfo = self:GetChecked() and true or false
+      if DB.showAuctionItemInfo then
+        UI.status:SetText("已开启：鼠标悬停拍卖行物品时显示 ID 和商店售价。")
+      else
+        UI.status:SetText("已关闭拍卖行物品悬停信息。")
+      end
+    end)
+
     local scroll = CreateFrame("ScrollFrame", nil, UI, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 18, -173)
     scroll:SetPoint("BOTTOMRIGHT", -36, -65)
