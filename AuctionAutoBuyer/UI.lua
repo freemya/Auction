@@ -33,46 +33,30 @@ local function Edit(parent, label, x, width)
   return e
 end
 
--- 拍卖行打开期间，为物品提示框追加 ID 和商店售价。
--- 不依赖 tooltip owner 的父级关系：不同拍卖行列表（搜索结果、我的拍卖等）
--- 使用的物品按钮层级可能不同，严格检查 owner 会漏掉搜索结果。
+-- 参考 WoW Forever 版 BetterVendorPrice 的物品提示框接入方式：
+-- 使用回调传入的 tooltip，不限制为 GameTooltip，也不检查 owner 的父级层次。
 local function AddAuctionItemTooltipInfo(tooltip, data)
   if not DB or DB.showAuctionItemInfo ~= true then return end
   if not AuctionHouseFrame or not AuctionHouseFrame:IsShown() then return end
-  if tooltip ~= GameTooltip then return end
 
   local itemID = tonumber(data and data.id)
-  if not itemID and tooltip.GetItem then
-    local _, link = tooltip:GetItem()
-    itemID = tonumber(link and link:match("item:(%d+)"))
-  end
-  if not itemID then return end
+  if not itemID or not tooltip or not tooltip.AddLine then return end
 
-  -- 防止同一提示框在一次显示过程中重复追加。
-  if tooltip.AABItemInfoID == itemID then return end
-  tooltip.AABItemInfoID = itemID
+  -- WoW Forever 1.60.1 使用 C_Item.GetItemInfo 读取物品资料及商店售价。
+  local itemName, _, _, _, _, _, _, _, _, _, sellPrice = C_Item.GetItemInfo(itemID)
 
-  local itemName, _, _, _, _, _, _, _, _, _, sellPrice = GetItemInfo(itemID)
   tooltip:AddLine("物品 ID：" .. tostring(itemID), 1, 0.82, 0)
   if sellPrice and sellPrice > 0 then
     tooltip:AddLine("商店售价：" .. Money(sellPrice), 0.2, 1, 0.2)
   else
     tooltip:AddLine("商店售价：不可出售 / 暂无数据", 0.7, 0.7, 0.7)
   end
-  tooltip:Show()
 end
 
 if TooltipDataProcessor and Enum and Enum.TooltipDataType
   and Enum.TooltipDataType.Item
   and TooltipDataProcessor.AddTooltipPostCall then
   TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, AddAuctionItemTooltipInfo)
-end
-
--- 清除去重标记，确保鼠标移到下一个物品时会重新显示信息。
-if GameTooltip and GameTooltip.HookScript then
-  GameTooltip:HookScript("OnTooltipCleared", function(self)
-    self.AABItemInfoID = nil
-  end)
 end
 
 local function Refresh()
