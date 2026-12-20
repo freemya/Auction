@@ -4,5 +4,5 @@
 ## Author: freemya
 ## Version: 0.1.0
 ## SavedVariables: AuctionAutoBuyerDB
-Bindings.xml
+## Bindings: Bindings.xml
 Core.lua
