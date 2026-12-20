@@ -2,9 +2,17 @@ local ADDON = ...
 local DB = AuctionAutoBuyerDB
 local UI
 
+-- 首次安装时默认开启；已有设置不覆盖。
+if DB.showAuctionItemInfo == nil then
+  DB.showAuctionItemInfo = true
+end
+
 local function Money(c)
   c = math.max(0, math.floor(tonumber(c) or 0))
-  return string.format("%dg %02ds %02dc", math.floor(c / 10000), math.floor((c % 10000) / 100), c % 100)
+  local gold = math.floor(c / 10000)
+  local silver = math.floor((c % 10000) / 100)
+  local copper = c % 100
+  return string.format("%d金%02d银%02d铜", gold, silver, copper)
 end
 
 local function ItemName(id)
@@ -20,10 +28,11 @@ local function Button(parent, label, width, callback)
   return b
 end
 
-local function Edit(parent, label, x, width)
+local function Edit(parent, label, x, width, y)
   local l = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  l:SetPoint("TOPLEFT", x, -54)
+  l:SetPoint("TOPLEFT", x, y or -54)
   l:SetText(label)
+
   local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
   e:SetSize(width, 24)
   e:SetPoint("TOPLEFT", l, "BOTTOMLEFT", 0, -4)
@@ -33,8 +42,7 @@ local function Edit(parent, label, x, width)
   return e
 end
 
--- 按 BagSync:GetShortItemID 的解析方式，从物品链接中提取基础物品 ID。
--- 拍卖行提示框回调的数据不一定带 data.id，因此同时读取 tooltip:GetItem() 的链接。
+-- 按 BagSync 的方式，从物品链接中提取基础物品 ID。
 local function GetTooltipItemID(tooltip, data)
   local itemID = tonumber(data and data.id)
   if itemID then return itemID end
@@ -58,16 +66,13 @@ local function AddAuctionItemTooltipInfo(tooltip, data)
 
   local itemID = GetTooltipItemID(tooltip, data)
   if not itemID then return end
-
-  -- 同一提示框内容未清除前不重复追加。
   if tooltip.AABItemInfoID == itemID then return end
   tooltip.AABItemInfoID = itemID
 
-  -- 与 BagSync 一样优先使用 C_Item API，并兼容旧式全局 API。
   local getItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-  local itemName, _, _, _, _, _, _, _, _, _, sellPrice
+  local _, _, _, _, _, _, _, _, _, _, sellPrice
   if getItemInfo then
-    itemName, _, _, _, _, _, _, _, _, _, sellPrice = getItemInfo(itemID)
+    _, _, _, _, _, _, _, _, _, _, sellPrice = getItemInfo(itemID)
   end
 
   tooltip:AddLine("物品 ID：" .. tostring(itemID), 1, 0.82, 0)
@@ -78,7 +83,6 @@ local function AddAuctionItemTooltipInfo(tooltip, data)
   end
 end
 
--- 清除去重标记，避免下一件物品沿用上一个提示框的 ID。
 if GameTooltip and GameTooltip.HookScript then
   GameTooltip:HookScript("OnTooltipCleared", function(self)
     self.AABItemInfoID = nil
@@ -93,15 +97,35 @@ end
 
 local function Refresh()
   if not UI or not UI:IsShown() then return end
+
   local lines = {}
   for id, rule in pairs(DB.items or {}) do
-    lines[#lines + 1] = string.format("%s  [ID %s]  最高 %s/件", ItemName(tonumber(id)), id, Money(rule.maxCopper))
+    local maxCopper = tonumber(rule and rule.maxCopper) or 0
+    lines[#lines + 1] = string.format(
+      "%s  [ID %s]  最高 %s/件",
+      ItemName(tonumber(id)),
+      tostring(id),
+      Money(maxCopper)
+    )
   end
+
   table.sort(lines)
-  if #lines == 0 then lines[1] = "尚未添加规则。请在上方输入物品ID和最高单价。" end
+  if #lines == 0 then
+    lines[1] = "尚未添加规则。请在上方输入物品ID和最高单价。"
+  end
+
+  local contentHeight = math.max(24, #lines * 20)
   UI.rules:SetText(table.concat(lines, "\n"))
-  UI.rules:SetHeight(math.max(24, #lines * 18))
-  UI.status:SetText("规则数量：" .. tostring(#lines) .. "    操作：/aab scan 扫描；N 键触发购买。")
+  UI.rules:SetHeight(contentHeight)
+  -- ScrollFrame 的滚动子框必须同步增加高度，否则规则多时会被裁切/看不到。
+  UI.ruleContent:SetHeight(contentHeight)
+  UI.status:SetText(
+    "规则数量：" .. tostring((function()
+      local count = 0
+      for _ in pairs(DB.items or {}) do count = count + 1 end
+      return count
+    end)()) .. "    价格显示：金 / 银 / 铜"
+  )
 end
 
 local function Toggle()
@@ -118,39 +142,68 @@ local function Toggle()
 
     local desc = UI:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     desc:SetPoint("TOPLEFT", 18, -32)
-    desc:SetText("独立拍卖行自动购买助手 | 价格单位：铜币（10000铜币 = 1金）")
+    desc:SetText("独立拍卖行自动购买助手 | 最高单价按金、银、铜输入")
 
-    UI.id = Edit(UI, "物品 ID", 18, 110)
-    UI.price = Edit(UI, "最高单价（铜币）", 150, 150)
+    UI.id = Edit(UI, "物品 ID", 18, 105, -54)
+    UI.priceGold = Edit(UI, "最高单价（金）", 145, 55, -54)
+    UI.priceSilver = Edit(UI, "银", 220, 48, -54)
+    UI.priceCopper = Edit(UI, "铜", 285, 48, -54)
 
     local add = Button(UI, "添加 / 更新规则", 125, function()
-      local id, price = tonumber(UI.id:GetText()), tonumber(UI.price:GetText())
-      if not id or id < 1 or not price or price < 1 then
-        UI.status:SetText("请输入有效的物品ID和最高单价。")
+      local id = tonumber(UI.id:GetText())
+      local gold = tonumber(UI.priceGold:GetText()) or 0
+      local silver = tonumber(UI.priceSilver:GetText()) or 0
+      local copper = tonumber(UI.priceCopper:GetText()) or 0
+
+      if not id or id < 1 or gold < 0 or silver < 0 or silver > 99
+        or copper < 0 or copper > 99 then
+        UI.status:SetText("请输入有效物品ID；银和铜必须在 0 到 99 之间。")
         return
       end
-      DB.items[id] = { maxCopper = math.floor(price) }
+
+      local maxCopper = math.floor(gold) * 10000
+        + math.floor(silver) * 100
+        + math.floor(copper)
+
+      if maxCopper < 1 then
+        UI.status:SetText("最高单价不能为 0。")
+        return
+      end
+
+      DB.items[id] = { maxCopper = maxCopper }
       UI.id:SetText("")
-      UI.price:SetText("")
+      UI.priceGold:SetText("")
+      UI.priceSilver:SetText("")
+      UI.priceCopper:SetText("")
       Refresh()
+      UI.status:SetText("已保存：" .. ItemName(id) .. "（ID " .. id .. "），最高单价 " .. Money(maxCopper))
     end)
-    add:SetPoint("TOPLEFT", 330, -65)
+    add:SetPoint("TOPLEFT", 390, -65)
 
     local del = Button(UI, "删除输入ID规则", 125, function()
       local id = tonumber(UI.id:GetText())
-      if id then DB.items[id] = nil end
+      if id then
+        DB.items[id] = nil
+        DB.items[tostring(id)] = nil
+      end
       Refresh()
     end)
     del:SetPoint("TOPLEFT", 18, -112)
 
     local scan = Button(UI, "开始扫描", 100, function()
-      SlashCmdList.AUCTIONAUTOBUYER("scan")
-      UI.status:SetText("扫描命令已发送。扫描结果和状态请留意聊天框。")
+      if SlashCmdList.AUCTIONAUTOBUYER then
+        SlashCmdList.AUCTIONAUTOBUYER("scan")
+        UI.status:SetText("扫描命令已发送。扫描结果和状态请留意聊天框。")
+      else
+        UI.status:SetText("扫描命令尚未加载。")
+      end
     end)
     scan:SetPoint("LEFT", del, "RIGHT", 8, 0)
 
     local help = Button(UI, "命令帮助", 100, function()
-      SlashCmdList.AUCTIONAUTOBUYER("help")
+      if SlashCmdList.AUCTIONAUTOBUYER then
+        SlashCmdList.AUCTIONAUTOBUYER("help")
+      end
     end)
     help:SetPoint("LEFT", scan, "RIGHT", 8, 0)
 
@@ -162,9 +215,11 @@ local function Toggle()
     itemInfoToggle:SetSize(24, 24)
     itemInfoToggle:SetPoint("TOPLEFT", 205, -140)
     itemInfoToggle:SetChecked(DB.showAuctionItemInfo == true)
+
     local itemInfoText = UI:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     itemInfoText:SetPoint("LEFT", itemInfoToggle, "RIGHT", 0, 0)
     itemInfoText:SetText("拍卖行悬停显示 ID / 商店售价")
+
     itemInfoToggle:SetScript("OnClick", function(self)
       DB.showAuctionItemInfo = self:GetChecked() and true or false
       if DB.showAuctionItemInfo then
@@ -177,9 +232,12 @@ local function Toggle()
     local scroll = CreateFrame("ScrollFrame", nil, UI, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 18, -173)
     scroll:SetPoint("BOTTOMRIGHT", -36, -65)
+
     local child = CreateFrame("Frame", nil, scroll)
-    child:SetSize(490, 1)
+    child:SetSize(490, 24)
     scroll:SetScrollChild(child)
+    UI.ruleContent = child
+
     UI.rules = child:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     UI.rules:SetPoint("TOPLEFT", 0, 0)
     UI.rules:SetWidth(470)
@@ -191,13 +249,23 @@ local function Toggle()
     UI.status:SetPoint("BOTTOMLEFT", 18, 18)
     UI.status:SetWidth(520)
     UI.status:SetJustifyH("LEFT")
+
     UI:SetScript("OnShow", Refresh)
     UI:SetScript("OnUpdate", function(self, elapsed)
       self.refreshElapsed = (self.refreshElapsed or 0) + elapsed
-      if self.refreshElapsed >= 1 then self.refreshElapsed = 0; Refresh() end
+      if self.refreshElapsed >= 1 then
+        self.refreshElapsed = 0
+        Refresh()
+      end
     end)
   end
-  if UI:IsShown() then UI:Hide() else UI:Show(); Refresh() end
+
+  if UI:IsShown() then
+    UI:Hide()
+  else
+    UI:Show()
+    Refresh()
+  end
 end
 
 SLASH_AUCTIONAUTOBUYERUI1 = "/aabui"
@@ -206,7 +274,10 @@ SlashCmdList.AUCTIONAUTOBUYERUI = Toggle
 local old = SlashCmdList.AUCTIONAUTOBUYER
 SlashCmdList.AUCTIONAUTOBUYER = function(msg)
   local command = (msg or ""):match("^%s*(%S*)")
-  if command == "" or command == "ui" then Toggle(); return end
+  if command == "" or command == "ui" then
+    Toggle()
+    return
+  end
   if old then old(msg) end
   Refresh()
 end
@@ -214,13 +285,20 @@ end
 local function AddAuctionButton()
   if not AuctionHouseFrame or AuctionHouseFrame.AABUIEntry then return end
   local b = Button(AuctionHouseFrame, "自动购买助手", 112, Toggle)
-  b:SetPoint("TOPRIGHT", AuctionHouseFrame, "TOPRIGHT", -120, -6)
+  b:SetPoint("TOPRIGHT", AuctionHouseFrame, "TOPRIGHT", -650, -30)
   AuctionHouseFrame.AABUIEntry = b
 end
 
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
 eventFrame:SetScript("OnEvent", function()
-  if C_Timer and C_Timer.After then C_Timer.After(0, AddAuctionButton) else AddAuctionButton() end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(0, AddAuctionButton)
+  else
+    AddAuctionButton()
+  end
 end)
-if AuctionHouseFrame then AddAuctionButton() end
+
+if AuctionHouseFrame then
+  AddAuctionButton()
+end
