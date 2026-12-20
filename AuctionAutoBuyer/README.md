@@ -23,10 +23,10 @@
 
 ## 购买方式
 
-扫描结果进入候选队列后，按 N 购买队列中总价最低的一条。插件仅在 N 的游戏按键绑定回调中启动购买，不使用定时器或模拟鼠标点击触发受保护购买函数。
+扫描结果进入候选队列后，按 N 处理队列中总价最低的一条。插件仅在 N 的真实游戏按键绑定回调中启动受保护操作，不使用定时器或模拟鼠标点击。普通拍卖一次按键提交；材料商品第一次按 N 请求服务器报价，报价通过保护后，再按一次 N 才确认。
 
 - 普通拍卖：使用当前搜索结果中的 auctionID 和一口价金额调用 `C_AuctionHouse.PlaceBid`。
-- 材料商品：调用 `StartCommoditiesPurchase` 请求服务器报价；收到 `COMMODITY_PRICE_UPDATED` 后比较服务器返回的总价与物品单价上限、单笔总价上限，合格才调用 `ConfirmCommoditiesPurchase`，否则取消。
+- 材料商品：调用 `StartCommoditiesPurchase` 请求服务器报价；收到 `COMMODITY_PRICE_UPDATED` 后比较服务器返回的总价与物品单价上限、单笔总价上限，合格后等待下一次 N 硬件按键，再调用 `ConfirmCommoditiesPurchase`；不合格则取消。
 
 ## 重要保护
 
